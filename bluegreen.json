@@ -1,0 +1,40 @@
+{
+  "blueGreenUpdatePolicy": {
+    "trafficRoutingConfiguration": {
+      "timeBasedLinear": {
+        "linearPercentage": 10,
+        "linearInterval": 10
+      },
+      "type": "TimeBasedLinear"
+    },
+    "terminateBlueInstancesOnDeploymentSuccess": {
+      "action": "TERMINATE",
+      "terminationWaitTimeInMinutes": 0
+    },
+    "deploymentReadyOption": {
+      "actionOnTimeout": "CONTINUE_DEPLOYMENT",
+      "waitTimeInMinutes": 0
+    }
+  },
+  "trafficRoutingConfig": {
+    "type": "TimeBasedLinear",
+    "timeBasedLinear": {
+      "linearPercentage": 10,
+      "linearInterval": 10
+    }
+  },
+  "prodTrafficRoute": {
+    "type": "LambdaFunction",
+    "lambdaFunctionInfo": {
+      "functionName": "zappa-myproj-dev",
+      "aliasName": "prod"
+    }
+  },
+  "testTrafficRoute": {
+    "type": "LambdaFunction",
+    "lambdaFunctionInfo": {
+      "functionName": "zappa-myproj-dev",
+      "aliasName": "prod"
+    }
+  }
+}

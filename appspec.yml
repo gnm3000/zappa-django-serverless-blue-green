@@ -1,0 +1,19 @@
+version: 0.0
+Resources:
+  - myZappaLambda:
+      Type: AWS::Lambda::Function
+      Properties:
+        Name: zappa-myproj-dev
+        Alias: prod
+        CurrentVersion: "<SET_WITH_CURRENT_ALIAS_VERSION>"
+        TargetVersion: "latest"
+
+Hooks:
+  BeforeAllowTraffic:
+    - LambdaFunctionName: zappa-myproj-dev-pre-traffic
+      RoleArn: arn:aws:iam::<ACCOUNT_ID>:role/CodeDeployHookRole
+      Timeout: 60
+  AfterAllowTraffic:
+    - LambdaFunctionName: zappa-myproj-dev-post-traffic
+      RoleArn: arn:aws:iam::<ACCOUNT_ID>:role/CodeDeployHookRole
+      Timeout: 60

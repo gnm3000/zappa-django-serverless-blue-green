@@ -1,0 +1,137 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Django system check
+        run: python manage.py check
+
+
+  package:
+    runs-on: ubuntu-latest
+    needs: build
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install Zappa and deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install zappa
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Zappa update dev
+        run: zappa update dev
+
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: package
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Capture current prod alias version
+        id: alias_version
+        run: |
+          ALIAS_VERSION=$(aws lambda get-alias \
+            --function-name zappa-myproj-dev \
+            --name prod \
+            --query 'FunctionVersion' \
+            --output text)
+
+          if [ "$ALIAS_VERSION" = "null" ] || [ -z "$ALIAS_VERSION" ]; then
+            echo "ERROR: Alias 'prod' does not exist or has no numeric version"
+            exit 1
+          fi
+
+          echo "version=$ALIAS_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Render AppSpec revision JSON
+        run: |
+          python scripts/render_appspec_revision.py \
+            --current-version "${{ steps.alias_version.outputs.version }}" > revision.json
+
+      - name: Create CodeDeploy deployment
+        id: create_deployment
+        run: |
+          DEPLOYMENT_ID=$(aws deploy create-deployment \
+            --application-name my-zappa-django \
+            --deployment-group-name my-zappa-django-dg \
+            --revision fileb://revision.json \
+            --query 'deploymentId' \
+            --output text)
+
+          echo "deployment_id=$DEPLOYMENT_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for CodeDeploy to finish
+        run: |
+          DEPLOYMENT_ID=${{ steps.create_deployment.outputs.deployment_id }}
+          echo "Waiting for deployment $DEPLOYMENT_ID"
+
+          while true; do
+            STATUS=$(aws deploy get-deployment \
+              --deployment-id "$DEPLOYMENT_ID" \
+              --query 'deploymentInfo.status' \
+              --output text)
+
+            case "$STATUS" in
+              Succeeded)
+                echo "Deployment succeeded"
+                break
+                ;;
+              Failed|Stopped)
+                echo "Deployment $STATUS"
+                exit 1
+                ;;
+              *)
+                echo "Deployment status: $STATUS"
+                sleep 30
+                ;;
+            esac
+          done

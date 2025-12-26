@@ -1,17 +1,24 @@
 {
-    "dev": {
-        "aws_region": "us-east-2",
-        "django_settings": "myproj.myproj.settings",
-        "exclude": [
-            "boto3",
-            "dateutil",
-            "botocore",
-            "s3transfer",
-            "concurrent"
-        ],
-        "profile_name": "default",
-        "project_name": "zappa-django-se",
-        "runtime": "python3.10",
-        "s3_bucket": "zappa-39j3x93hz"
-    }
+  "dev": {
+    "app_function": "myproj.wsgi.application",
+    "aws_region": "us-east-1",
+    "profile_name": "default",
+    "project_name": "myproj",
+    "runtime": "python3.10",
+    "s3_bucket": "dummy-zappa-artifacts",
+    "django_settings": "myproj.settings",
+    "slim_handler": true,
+    "debug": false,
+    "timeout_seconds": 30,
+    "memory_size": 512,
+    "keep_warm": false,
+    "manage_roles": false,
+    "exclude": [
+      "*.sqlite3",
+      "*.pyc",
+      "__pycache__",
+      "env",
+      "out"
+    ]
+  }
 }
